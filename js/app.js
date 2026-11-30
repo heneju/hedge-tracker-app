@@ -10,33 +10,33 @@
 import {
   load, save, manualPatch, supabase, currentUser, signInWithPassword,
   signInWithEmail, changePassword, signOut,
-} from "./db.js?v=b1d9197577";
+} from "./db.js?v=a0c1ae8eff";
 import {
   money, money0, num, signClass, day, stamp, monthLabel, esc,
   STATUS_LABEL, PHASE_LABEL, statusLabel, statusOptions, phaseLabel, phasesFor,
   magicSourcePart, accountShort, signedCash, CONSISTENCY_SLACK_PCT,
-} from "./util.js?v=b1d9197577";
+} from "./util.js?v=a0c1ae8eff";
 import {
   equityCurve, equityFinal, firmBreakdown, accountProgress,
-} from "./charts.js?v=b1d9197577";
-import { cell, locked, wireEditables } from "./editable.js?v=b1d9197577";
-import { exportChallenges } from "./export.js?v=b1d9197577";
-import { mountPlanPicker } from "./plan-picker.js?v=b1d9197577";
-import { nextLiveLot } from "./next-lot.js?v=b1d9197577";
-import { buildPlan, monthOf, sessionDay, weekOf } from "./plan.js?v=b1d9197577";
-import { grossFromProof, mountProofZone, netAboveNote } from "./proof.js?v=b1d9197577";
-import { filterForFirm } from "./firm-accounts.js?v=b1d9197577";
-import { currentPhase, newerAttempt, planReset } from "./reset-account.js?v=b1d9197577";
+} from "./charts.js?v=a0c1ae8eff";
+import { cell, locked, wireEditables } from "./editable.js?v=a0c1ae8eff";
+import { exportChallenges } from "./export.js?v=a0c1ae8eff";
+import { mountPlanPicker } from "./plan-picker.js?v=a0c1ae8eff";
+import { nextLiveLot } from "./next-lot.js?v=a0c1ae8eff";
+import { buildPlan, monthOf, sessionDay, weekOf } from "./plan.js?v=a0c1ae8eff";
+import { grossFromProof, mountProofZone, netAboveNote } from "./proof.js?v=a0c1ae8eff";
+import { filterForFirm } from "./firm-accounts.js?v=a0c1ae8eff";
+import { currentPhase, newerAttempt, planReset } from "./reset-account.js?v=a0c1ae8eff";
 import {
   ALL, machineNames, keep as keepOfMachine, keepByAccount, keepChallenges, collectorAlerts,
-} from "./machine.js?v=b1d9197577";
+} from "./machine.js?v=a0c1ae8eff";
 import { loader,
   renderTabs, placePill, tabCount, notify, initTabsHover, setIsland, islandSay,
   initProfile, raf, odo, burst, landOn, blob, deltaChip,
-} from "./skin.js?v=b1d9197577";
-import { mountField, fieldEvent, fieldExit, fieldBox, fieldSize } from "./field.js?v=b1d9197577";
-import { firmMark, logoBg, logoInner } from "./logos.js?v=b1d9197577";
-import { startTour } from "./tour.js?v=b1d9197577";
+} from "./skin.js?v=a0c1ae8eff";
+import { mountField, fieldEvent, fieldExit, fieldBox, fieldSize } from "./field.js?v=a0c1ae8eff";
+import { firmMark, logoBg, logoInner } from "./logos.js?v=a0c1ae8eff";
+import { startTour } from "./tour.js?v=a0c1ae8eff";
 
 const view = document.getElementById("view");
 const modal = document.getElementById("modal");
@@ -5043,10 +5043,18 @@ async function renderAccounting() {
   const telefone = String(s.whatsapp_phone || "").replace(/^(\d{2})(\d{2})(\d{4,5})(\d{4})$/, "+$1 $2 $3-$4");
 
   // Por que a linha esta fora dos livros, na ordem em que a view decide.
+  // `kind_excluded` (0097): o tipo nao vai para a contabilidade -- compra,
+  // ativacao e a conta de hedge sao do bolso dele, nao da PJ.
   const motivo = (m) => (daEmpresa(m) ? ""
     : m.account_excluded ? "account excluded"
+    : m.kind_excluded ? "personal"
     : pelaData(m) ? "excluded"
     : `before ${day(desde)}`);
+  const KIND_WORD = { cost: "evaluation", activation: "activation", refund: "refund", payout: "payout",
+    fee: "payout fee", deposit: "hedge deposit", withdrawal: "hedge withdrawal", adjustment: "broker adjustment" };
+  const resumoTipos = (xs) => [...new Set(xs.map((m) => m.kind))]
+    .map((k) => plural(conta(xs, k), KIND_WORD[k] || k)).join(" · ") || "nothing";
+  const pessoais = moves.filter((m) => m.kind_excluded && !daEmpresa(m)).length;
   // A caixinha so seleciona; a barra em cima diz o que fazer com as marcadas.
   const linha = (m) => `<tr${daEmpresa(m) ? "" : ` style="opacity:.45"`}>
     <td><input type="checkbox" data-sel="${esc(m.move_id)}" aria-label="select this row"></td>
@@ -5147,19 +5155,17 @@ async function renderAccounting() {
       <div class="panel pgoal">
         <h2>Out of the wallet <span class="dim">${monthLabel(`${month}-01`)}</span></h2>
         <div class="pbig n neg">${money0(soma(out))}</div>
-        <div class="muted">${plural(conta(out, "cost"), "evaluation")} · ${plural(conta(out, "activation"), "activation")} · ${
-          plural(conta(out, "deposit"), "hedge deposit")}</div>
+        <div class="muted">${esc(resumoTipos(out))}</div>
       </div>
       <div class="panel pweek">
         <h2>Into the wallet <span class="dim">net ${money0(soma(inn) - soma(out))}</span></h2>
         <div class="pbig n pos">${money0(soma(inn))}</div>
-        <div class="muted">${plural(conta(inn, "payout"), "payout")} · ${plural(conta(inn, "refund"), "refund")} · ${
-          plural(conta(inn, "withdrawal"), "hedge withdrawal")}</div>
+        <div class="muted">${esc(resumoTipos(inn))}</div>
       </div>
     </div>
     <div class="panel">
       <h2>Ledger <span class="dim">one row per wallet movement · the office gets this as Excel on the 2nd-to-last day of the month${
-        desde ? ` · from ${esc(day(desde))} on` : ""} · tick rows to exclude them or their whole account</span></h2>
+        desde ? ` · from ${esc(day(desde))} on` : ""}${pessoais ? ` · ${plural(pessoais, "personal row")} (purchases, hedge account) stay out` : ""} · tick rows to exclude them or their whole account</span></h2>
       <div class="acct-bar" id="acct-bar" hidden>
         <b id="acct-sel-n">0 selected</b>
         <button class="btn" type="button" data-sel-act="accounts" title="every movement of these accounts — purchase, activation, payouts and fees, including the ones still to come — stays out of the totals, the .csv, the office's Excel, the invoices and the payout notices">Exclude account</button>
@@ -5202,6 +5208,9 @@ async function renderAccounting() {
         <label>Wallet, as the office knows it <input class="inp" id="ac-wallet" type="text" value="${esc(s.wallet_label || "")}" style="width:240px"></label>
         <label>Report hour (São Paulo) <input class="inp n" id="ac-hour" type="number" min="0" max="23" step="1" value="${s.report_hour ?? 18}"></label>
         <label>Notices since <input class="inp n" id="ac-since" type="date" value="${esc(s.notify_since || "")}"></label>
+        <label title="what goes to the office's totals, .csv and Excel. Purchases, activations, refunds and the hedge account are yours (CPF), not the company's — they stay in the ledger, greyed out; 'Put back' brings a single row in">Office gets <select class="inp" id="ac-kinds">
+          <option value="payout,fee"${String(s.book_kinds || "") === "payout,fee" ? " selected" : ""}>payouts and their fees (company only)</option>
+          <option value=""${s.book_kinds ? "" : " selected"}>every wallet movement</option></select></label>
         <label>Enabled <select class="inp" id="ac-on"><option value="1"${s.enabled ? " selected" : ""}>yes</option><option value="0"${s.enabled ? "" : " selected"}>no</option></select></label>
         <label title="where the 'invoice ready' notice goes — your own number, not the office">My WhatsApp (digits) <input class="inp n" id="ac-self-phone" type="text" inputmode="numeric" value="${esc(s.self_phone || "")}"></label>
         <label title="optional: the collector also accepts your number as the chat title">My chat title <input class="inp" id="ac-self-contact" type="text" value="${esc(s.self_contact || "")}" style="width:120px"></label>
@@ -5305,9 +5314,11 @@ async function renderAccounting() {
           // antes da data, entra.
           const fora = xs.filter((m) => !daEmpresa(m));
           const keys = [...new Set(fora.filter((m) => m.account_excluded).map((m) => m.account_key))];
+          // Linha fora pelo tipo (0097) so entra com excecao gravada: apagar a
+          // excecao a devolveria a regra do tipo, que a deixa fora.
           const linhas = fora.filter((m) => !m.account_excluded);
-          const apagar = [...new Set(linhas.filter(pelaData).map(excecao))];
-          const gravar = [...new Set(linhas.filter((m) => !pelaData(m)).map(excecao))];
+          const apagar = [...new Set(linhas.filter((m) => pelaData(m) && !m.kind_excluded).map(excecao))];
+          const gravar = [...new Set(linhas.filter((m) => !pelaData(m) || m.kind_excluded).map(excecao))];
           const n = afetadas([...apagar, ...gravar], false);
           await save.includeAccounts(keys);
           await save.accountingOverrides(apagar, null);
@@ -5466,6 +5477,8 @@ async function renderAccounting() {
   salvar("ac-wallet", (v) => ({ wallet_label: v.trim() || null }));
   salvar("ac-hour", (v) => ({ report_hour: Math.min(23, Math.max(0, Number(v) || 18)) }));
   salvar("ac-since", (v) => ({ notify_since: v || hoje }));
+  salvar("ac-kinds", (v) => ({ book_kinds: v ? v.split(",") : null }),
+    "Saved — totals, .csv and the next Excel follow it");
   salvar("ac-self-phone", (v) => ({ self_phone: v.replace(/\D/g, "") || null }));
   salvar("ac-self-contact", (v) => ({ self_contact: v.trim() || null }));
   salvar("ac-simples", (v) => ({ simples_rate: v === "" ? null : Number(v) }));
