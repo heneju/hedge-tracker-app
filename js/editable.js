@@ -8,8 +8,8 @@
 // veio. Para as linhas importadas da planilha não há trade nenhuma, então
 // aquele mesmo campo volta a ser editável.
 
-import { esc } from "./util.js?v=a0c1ae8eff";
-import { loader } from "./skin.js?v=a0c1ae8eff";
+import { esc } from "./util.js?v=6066697584";
+import { loader } from "./skin.js?v=6066697584";
 
 /**
  * Marca uma célula como editável. O HTML fica com os dados no dataset e o

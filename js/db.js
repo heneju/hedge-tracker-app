@@ -5,7 +5,7 @@
 // fica so no coletor, no PC.
 
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
-import { CONFIG } from "./config.js?v=a0c1ae8eff";
+import { CONFIG } from "./config.js?v=6066697584";
 
 export const supabase = createClient(CONFIG.url, CONFIG.anonKey);
 
@@ -158,6 +158,16 @@ export const load = {
     supabase.from("accounting_moves").select("*")
       .gte("occurred_on", from).lt("occurred_on", to)
       .order("occurred_on").order("created_at").order("move_id").then(unwrap),
+
+  // A carteira do CNPJ (0098) e o livro dela: extrato on-chain classificado.
+  wallets: () =>
+    supabase.from("wallets").select("id, address, role, label, synced_at, sync_error")
+      .order("id").then(unwrap),
+
+  companyLedger: (from, to) =>
+    supabase.from("company_ledger").select("*")
+      .gte("occurred_on", from).lt("occurred_on", to)
+      .order("created_at").order("move_id").then(unwrap),
 
   // As notas de cada saque (0083), com o saque junto para a linha dizer a mesa e a conta.
   invoices: () =>
@@ -474,6 +484,16 @@ export const save = {
       .upload(path, file, { contentType: file.type || "application/pdf", upsert: true });
     if (error) throw new Error(error.message);
     return path;
+  },
+
+  // Nome de um endereco da carteira do CNPJ (0098): o coletor reclassifica.
+  walletCounterparty: async ({ address, kind, label }) => {
+    const user = await currentUser();
+    if (!user) throw new Error("sessão expirada");
+    return supabase.from("wallet_counterparties")
+      .upsert({ owner_id: user.id, address: address.toLowerCase(), kind, label },
+        { onConflict: "owner_id,address" })
+      .then(unwrap);
   },
 
   // Comprovante colado depois do saque gravado (aba Accounting): o saque recebe

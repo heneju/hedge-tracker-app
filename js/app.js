@@ -10,33 +10,33 @@
 import {
   load, save, manualPatch, supabase, currentUser, signInWithPassword,
   signInWithEmail, changePassword, signOut,
-} from "./db.js?v=a0c1ae8eff";
+} from "./db.js?v=6066697584";
 import {
   money, money0, num, signClass, day, stamp, monthLabel, esc,
   STATUS_LABEL, PHASE_LABEL, statusLabel, statusOptions, phaseLabel, phasesFor,
   magicSourcePart, accountShort, signedCash, CONSISTENCY_SLACK_PCT,
-} from "./util.js?v=a0c1ae8eff";
+} from "./util.js?v=6066697584";
 import {
   equityCurve, equityFinal, firmBreakdown, accountProgress,
-} from "./charts.js?v=a0c1ae8eff";
-import { cell, locked, wireEditables } from "./editable.js?v=a0c1ae8eff";
-import { exportChallenges } from "./export.js?v=a0c1ae8eff";
-import { mountPlanPicker } from "./plan-picker.js?v=a0c1ae8eff";
-import { nextLiveLot } from "./next-lot.js?v=a0c1ae8eff";
-import { buildPlan, monthOf, sessionDay, weekOf } from "./plan.js?v=a0c1ae8eff";
-import { grossFromProof, mountProofZone, netAboveNote } from "./proof.js?v=a0c1ae8eff";
-import { filterForFirm } from "./firm-accounts.js?v=a0c1ae8eff";
-import { currentPhase, newerAttempt, planReset } from "./reset-account.js?v=a0c1ae8eff";
+} from "./charts.js?v=6066697584";
+import { cell, locked, wireEditables } from "./editable.js?v=6066697584";
+import { exportChallenges } from "./export.js?v=6066697584";
+import { mountPlanPicker } from "./plan-picker.js?v=6066697584";
+import { nextLiveLot } from "./next-lot.js?v=6066697584";
+import { buildPlan, monthOf, sessionDay, weekOf } from "./plan.js?v=6066697584";
+import { grossFromProof, mountProofZone, netAboveNote } from "./proof.js?v=6066697584";
+import { filterForFirm } from "./firm-accounts.js?v=6066697584";
+import { currentPhase, newerAttempt, planReset } from "./reset-account.js?v=6066697584";
 import {
   ALL, machineNames, keep as keepOfMachine, keepByAccount, keepChallenges, collectorAlerts,
-} from "./machine.js?v=a0c1ae8eff";
+} from "./machine.js?v=6066697584";
 import { loader,
   renderTabs, placePill, tabCount, notify, initTabsHover, setIsland, islandSay,
   initProfile, raf, odo, burst, landOn, blob, deltaChip,
-} from "./skin.js?v=a0c1ae8eff";
-import { mountField, fieldEvent, fieldExit, fieldBox, fieldSize } from "./field.js?v=a0c1ae8eff";
-import { firmMark, logoBg, logoInner } from "./logos.js?v=a0c1ae8eff";
-import { startTour } from "./tour.js?v=a0c1ae8eff";
+} from "./skin.js?v=6066697584";
+import { mountField, fieldEvent, fieldExit, fieldBox, fieldSize } from "./field.js?v=6066697584";
+import { firmMark, logoBg, logoInner } from "./logos.js?v=6066697584";
+import { startTour } from "./tour.js?v=6066697584";
 
 const view = document.getElementById("view");
 const modal = document.getElementById("modal");
@@ -4948,6 +4948,8 @@ const MOVE_LABEL = {
   cost: "Evaluation purchase", activation: "Funded activation", refund: "Refund",
   payout: "Payout received", fee: "Payout transfer fee", deposit: "Hedge deposit",
   withdrawal: "Hedge withdrawal", adjustment: "Broker adjustment",
+  card_topup: "Kaze card top-up", direct_purchase: "Purchase paid from the wallet",
+  transfer_out: "Transfer out", transfer_in: "Transfer in",
 };
 const OUTBOX_LABEL = { sent: ["funded", "sent"], manual: ["closed", "sent by hand"],
   staged: ["passed", "ready — press Enter"],
@@ -4974,6 +4976,10 @@ function moveDescription(m) {
     case "fee": return `Taxa de transferência do saque ${firm}${conta} (não abate a nota)`;
     case "deposit": return `Depósito na conta de hedge ${firm}${conta}`;
     case "withdrawal": return `Saque da conta de hedge ${firm}${conta}`;
+    case "card_topup": return "Recarga do cartão Kaze Pay para compra de contas de prop firm";
+    case "direct_purchase": return `Compra de conta de prop firm paga direto da carteira ${firm}${conta}`.trim();
+    case "transfer_out": return `Transferência enviada para ${firm}`.trim();
+    case "transfer_in": return `Transferência recebida de ${firm}`.trim();
     default: return `${m.kind} ${firm}${conta}`;
   }
 }
@@ -5011,8 +5017,16 @@ async function renderAccounting() {
   const hoje = new Date().toISOString().slice(0, 10);
   const month = state.acctMonth || hoje.slice(0, 7);
   const since = `${monthShift(hoje.slice(0, 7), -11)}-01`;
+  // Carteira do CNPJ cadastrada (0098): o livro e o extrato dela, lido da
+  // blockchain pelo coletor. Sem carteira, os lancamentos do tracker.
+  const carteiras = await load.wallets().catch(() => []);
+  const carteira = carteiras.find((w) => w.role === "company") || null;
+  const ateMes = `${monthShift(hoje.slice(0, 7), 1)}-01`;
   const [todos, outbox, notas, excluidas] = await Promise.all([
-    load.accountingMoves(since, `${monthShift(hoje.slice(0, 7), 1)}-01`),
+    carteira
+      ? load.companyLedger(since, ateMes).then((xs) => xs.map((m) => ({ ...m,
+        included: !s.notify_since || String(m.occurred_on) >= s.notify_since })))
+      : load.accountingMoves(since, ateMes),
     load.accountingOutbox(new Date(Date.now() - 180 * 864e5).toISOString()).catch(() => []),
     load.invoices().catch(() => []),
     load.excludedAccounts().catch(() => [])]);
@@ -5045,7 +5059,9 @@ async function renderAccounting() {
   // Por que a linha esta fora dos livros, na ordem em que a view decide.
   // `kind_excluded` (0097): o tipo nao vai para a contabilidade -- compra,
   // ativacao e a conta de hedge sao do bolso dele, nao da PJ.
-  const motivo = (m) => (daEmpresa(m) ? ""
+  const motivo = (m) => (m.unidentified ? "who is this?"
+    : daEmpresa(m) ? ""
+    : carteira ? `before ${day(desde)}`
     : m.account_excluded ? "account excluded"
     : m.kind_excluded ? "personal"
     : pelaData(m) ? "excluded"
@@ -5057,7 +5073,7 @@ async function renderAccounting() {
   const pessoais = moves.filter((m) => m.kind_excluded && !daEmpresa(m)).length;
   // A caixinha so seleciona; a barra em cima diz o que fazer com as marcadas.
   const linha = (m) => `<tr${daEmpresa(m) ? "" : ` style="opacity:.45"`}>
-    <td><input type="checkbox" data-sel="${esc(m.move_id)}" aria-label="select this row"></td>
+    <td>${carteira ? "" : `<input type="checkbox" data-sel="${esc(m.move_id)}" aria-label="select this row">`}</td>
     <td class="n">${day(m.occurred_on)}</td>
     <td>${esc(MOVE_LABEL[m.kind] || m.kind)}${motivo(m)
       ? ` <span class="badge closed" style="margin-left:6px">${esc(motivo(m))}</span>` : ""}</td>
@@ -5065,8 +5081,20 @@ async function renderAccounting() {
       m.account_size ? ` ${Math.round(Number(m.account_size) / 1000)}k` : ""}</span>` : ""}</td>
     <td class="n">${esc(m.account || "—")}</td>
     <td class="n ${signClass(m.amount)}" style="text-align:right">${money(m.amount)}</td>
-    <td class="muted">${esc(m.note || "")}</td>
-  </tr>`;
+    <td class="muted">${esc(m.note || "")}${m.unidentified && m.counterparty
+      ? ` <button class="btn ghost" type="button" data-name-addr="${esc(m.counterparty)}" style="height:22px;padding:0 8px;font-size:11px">Name it…</button>`
+      : ""}</td>
+  </tr>${m.unidentified && m.counterparty ? `<tr class="xbody" data-name-form="${esc(m.counterparty)}" hidden><td colspan="7">
+      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+        <span class="muted n">${esc(m.counterparty)}</span>
+        <label>It is <select class="inp" data-name-kind="${esc(m.counterparty)}">
+          <option value="card_topup">a card top-up (Kaze) — buys accounts</option>
+          <option value="purchase">a prop firm / account purchase</option>
+          <option value="transfer">a transfer (exchange, own account, friend)</option>
+          <option value="payer">someone who pays me (firm, payout service)</option></select></label>
+        <label>Name <input class="inp" data-name-label="${esc(m.counterparty)}" type="text" placeholder="e.g. Kaze Pay, Binance" style="width:220px"></label>
+        <button class="btn" type="button" data-name-save="${esc(m.counterparty)}">Save</button>
+      </div></td></tr>` : ""}`;
 
   const envio = (r) => {
     const [cls, label] = OUTBOX_LABEL[r.status] || ["closed", r.status];
@@ -5165,7 +5193,10 @@ async function renderAccounting() {
     </div>
     <div class="panel">
       <h2>Ledger <span class="dim">one row per wallet movement · the office gets this as Excel on the 2nd-to-last day of the month${
-        desde ? ` · from ${esc(day(desde))} on` : ""}${pessoais ? ` · ${plural(pessoais, "personal row")} (purchases, hedge account) stay out` : ""} · tick rows to exclude them or their whole account</span></h2>
+        desde ? ` · from ${esc(day(desde))} on` : ""}${carteira
+          ? ` · statement of the company wallet ${esc(carteira.address.slice(0, 6))}…${esc(carteira.address.slice(-4))} (USDC, Ethereum + Arbitrum), read by the collector${
+            carteira.synced_at ? ` · synced ${esc(stamp(carteira.synced_at))}` : ""}${carteira.sync_error ? ` · <b class="neg">last read failed</b>` : ""}`
+          : `${pessoais ? ` · ${plural(pessoais, "personal row")} (purchases, hedge account) stay out` : ""} · tick rows to exclude them or their whole account`}</span></h2>
       <div class="acct-bar" id="acct-bar" hidden>
         <b id="acct-sel-n">0 selected</b>
         <button class="btn" type="button" data-sel-act="accounts" title="every movement of these accounts — purchase, activation, payouts and fees, including the ones still to come — stays out of the totals, the .csv, the office's Excel, the invoices and the payout notices">Exclude account</button>
@@ -5173,13 +5204,13 @@ async function renderAccounting() {
         <button class="btn ghost" type="button" data-sel-act="include" title="back in the books; an excluded account comes back whole">Put back</button>
         <button class="btn ghost" type="button" data-sel-act="clear">Clear</button>
       </div>
-      ${excluidas.length ? `<div class="acct-out"><span class="muted">Accounts out of the books:</span>${
+      ${excluidas.length && !carteira ? `<div class="acct-out"><span class="muted">Accounts out of the books:</span>${
         excluidas.map((x) => `<span class="acct-chip">${esc(x.label || x.account_key)}<button type="button" data-unexclude="${
           esc(x.account_key)}" data-label="${esc(x.label || x.account_key)}" title="put back in the books" aria-label="put ${
           esc(x.label || x.account_key)} back in the books">×</button></span>`).join("")}</div>` : ""}
       <div class="scroll"><table class="dt">
         <thead><tr><th style="width:34px"><input type="checkbox" id="acct-sel-all" aria-label="select every row of the month"${
-          moves.length ? "" : " disabled"}></th><th>Date</th><th>What</th><th>Firm · plan</th><th>Account</th><th style="text-align:right">Amount</th><th>Note</th></tr></thead>
+          moves.length && !carteira ? "" : " disabled"}></th><th>Date</th><th>What</th><th>Firm · plan</th><th>Account</th><th style="text-align:right">Amount</th><th>Note</th></tr></thead>
         <tbody>${moves.map(linha).join("") || `<tr><td colspan="7">${empty("nothing this month")}</td></tr>`}</tbody>
       </table></div>
     </div>
@@ -5239,6 +5270,25 @@ async function renderAccounting() {
     b.onclick = () => {
       const row = view.querySelector(`[data-body-of="${b.dataset.body}"]`);
       if (row) row.hidden = !row.hidden;
+    };
+  });
+  // Endereco desconhecido na carteira do CNPJ: ele diz o que e, o coletor
+  // reclassifica no proximo ciclo (ate 10 min) e o Excel do mes sai com o nome.
+  view.querySelectorAll("[data-name-addr]").forEach((b) => {
+    b.onclick = () => {
+      const f = view.querySelector(`[data-name-form="${b.dataset.nameAddr}"]`);
+      if (f) f.hidden = !f.hidden;
+    };
+  });
+  view.querySelectorAll("[data-name-save]").forEach((b) => {
+    b.onclick = async () => {
+      const addr = b.dataset.nameSave;
+      const label = view.querySelector(`[data-name-label="${addr}"]`).value.trim();
+      if (!label) return toast("Give it a name");
+      const kind = view.querySelector(`[data-name-kind="${addr}"]`).value;
+      await guard(() => save.walletCounterparty({ address: addr, kind, label }),
+        "Saved — the collector relabels it within 10 minutes");
+      renderAccounting();
     };
   });
   // Selecao do livro-caixa: marca as linhas e a barra diz o que fazer.
