@@ -10,33 +10,33 @@
 import {
   load, save, manualPatch, supabase, currentUser, signInWithPassword,
   signInWithEmail, changePassword, signOut,
-} from "./db.js?v=6066697584";
+} from "./db.js?v=2f7dea0392";
 import {
   money, money0, num, signClass, day, stamp, monthLabel, esc,
   STATUS_LABEL, PHASE_LABEL, statusLabel, statusOptions, phaseLabel, phasesFor,
   magicSourcePart, accountShort, signedCash, CONSISTENCY_SLACK_PCT,
-} from "./util.js?v=6066697584";
+} from "./util.js?v=2f7dea0392";
 import {
   equityCurve, equityFinal, firmBreakdown, accountProgress,
-} from "./charts.js?v=6066697584";
-import { cell, locked, wireEditables } from "./editable.js?v=6066697584";
-import { exportChallenges } from "./export.js?v=6066697584";
-import { mountPlanPicker } from "./plan-picker.js?v=6066697584";
-import { nextLiveLot } from "./next-lot.js?v=6066697584";
-import { buildPlan, monthOf, sessionDay, weekOf } from "./plan.js?v=6066697584";
-import { grossFromProof, mountProofZone, netAboveNote } from "./proof.js?v=6066697584";
-import { filterForFirm } from "./firm-accounts.js?v=6066697584";
-import { currentPhase, newerAttempt, planReset } from "./reset-account.js?v=6066697584";
+} from "./charts.js?v=2f7dea0392";
+import { cell, locked, wireEditables } from "./editable.js?v=2f7dea0392";
+import { exportChallenges } from "./export.js?v=2f7dea0392";
+import { mountPlanPicker } from "./plan-picker.js?v=2f7dea0392";
+import { nextLiveLot } from "./next-lot.js?v=2f7dea0392";
+import { buildPlan, monthOf, sessionDay, weekOf } from "./plan.js?v=2f7dea0392";
+import { grossFromProof, mountProofZone, netAboveNote } from "./proof.js?v=2f7dea0392";
+import { filterForFirm } from "./firm-accounts.js?v=2f7dea0392";
+import { currentPhase, newerAttempt, planReset } from "./reset-account.js?v=2f7dea0392";
 import {
   ALL, machineNames, keep as keepOfMachine, keepByAccount, keepChallenges, collectorAlerts,
-} from "./machine.js?v=6066697584";
+} from "./machine.js?v=2f7dea0392";
 import { loader,
   renderTabs, placePill, tabCount, notify, initTabsHover, setIsland, islandSay,
   initProfile, raf, odo, burst, landOn, blob, deltaChip,
-} from "./skin.js?v=6066697584";
-import { mountField, fieldEvent, fieldExit, fieldBox, fieldSize } from "./field.js?v=6066697584";
-import { firmMark, logoBg, logoInner } from "./logos.js?v=6066697584";
-import { startTour } from "./tour.js?v=6066697584";
+} from "./skin.js?v=2f7dea0392";
+import { mountField, fieldEvent, fieldExit, fieldBox, fieldSize } from "./field.js?v=2f7dea0392";
+import { firmMark, logoBg, logoInner } from "./logos.js?v=2f7dea0392";
+import { startTour } from "./tour.js?v=2f7dea0392";
 
 const view = document.getElementById("view");
 const modal = document.getElementById("modal");
@@ -1474,25 +1474,57 @@ async function openChallenge(id, journal, firms, progress = []) {
       phaseOptions.find((o) => String(o.value) === String(t.phase_id))?.label ?? "—")}</span>`,
   });
 
-  const pairRows = links.map((l) => {
+  // Uma linha por POSICAO, nao por perna. O NinjaTrader grava um trade por
+  // contrato quando a saida sai em fills separados: o estouro da 0035 (2 GC)
+  // virou -1.014,60 e -1.034,60, e so uma perna tinha o par com a Plexy. A
+  // linha mostrava "GC short 1, -1.014,60" e um NET de -858,76; a outra perna
+  // caia em "Unpaired". Pernas da mesma conta, lado, entrada e saida sao a
+  // mesma posicao.
+  const posKey = (t) => `${t.account_id}|${t.side}|${t.entry_ts}|${t.exit_ts}`;
+  const pernas = new Map();
+  for (const t of trades) {
+    const k = posKey(t);
+    if (!pernas.has(k)) pernas.set(k, []);
+    pernas.get(k).push(t);
+  }
+  const grupos = new Map();
+  for (const l of links) {
     const prop = byId.get(l.prop_trade_id);
     const live = byId.get(l.live_trade_id);
-    if (!prop || !live) return "";
-    const net = Number(prop.net_pnl) + Number(live.net_pnl);
+    if (!prop || !live) continue;
+    const k = posKey(prop);
+    if (!grupos.has(k)) grupos.set(k, { props: pernas.get(k) || [prop], lives: new Map(), links: [] });
+    const g = grupos.get(k);
+    g.lives.set(live.id, live);
+    g.links.push(l);
+  }
+  const soma = (xs, f) => xs.reduce((s, t) => s + Number(t[f] || 0), 0);
+  const pairRows = [...grupos.values()].map((g) => {
+    const prop = g.props[0];
+    const lives = [...g.lives.values()];
+    const live = lives[0];
+    const propPnl = soma(g.props, "net_pnl");
+    const livePnl = soma(lives, "net_pnl");
+    // Uma perna so: a celula continua editavel. Varias: a soma, so leitura --
+    // a edicao de uma perna fica em Unassigned/journal.
+    const pnl = (xs, total) => (xs.length === 1 ? pnlCell(xs[0])
+      : `<td class="num" title="${xs.length} fills: ${xs.map((t) => cash(t.net_pnl)).join(" + ")}">${cash(total)}</td>`);
+    const mult = [...new Set(g.links.map((l) => l.observed_multiplier).filter((m) => m != null))];
     return `<tr>
       <td>${stamp(prop.entry_ts)}</td>
-      <td>${esc(prop.symbol)} <span class="muted">${esc(prop.side)}</span> ${num(prop.qty, 0)}</td>
-      ${pnlCell(prop)}
-      <td>${esc(live.symbol)} <span class="muted">${esc(live.side)}</span> ${num(live.qty, 2)}</td>
-      ${pnlCell(live)}
-      <td class="num"><strong>${cash(net)}</strong></td>
-      <td class="num muted">${l.observed_multiplier ?? "—"}</td>
-      <td>${badge("closed", l.link_method)}</td>
-      <td><button class="btn ghost danger" data-unlink="${l.id}">Unlink</button></td>
+      <td>${esc(prop.symbol)} <span class="muted">${esc(prop.side)}</span> ${num(soma(g.props, "qty"), 0)}</td>
+      ${pnl(g.props, propPnl)}
+      <td>${esc(live.symbol)} <span class="muted">${esc(live.side)}</span> ${num(soma(lives, "qty"), 2)}</td>
+      ${pnl(lives, livePnl)}
+      <td class="num"><strong>${cash(propPnl + livePnl)}</strong></td>
+      <td class="num muted">${mult.length ? mult.join(" / ") : "—"}</td>
+      <td>${badge("closed", g.links[0].link_method)}</td>
+      <td><button class="btn ghost danger" data-unlink="${g.links.map((l) => l.id).join(",")}">Unlink</button></td>
     </tr>`;
   }).join("");
 
   const linked = new Set(links.flatMap((l) => [l.prop_trade_id, l.live_trade_id]));
+  for (const g of grupos.values()) for (const t of g.props) linked.add(t.id);
   const soloRows = trades.filter((t) => !linked.has(t.id)).map((t) => `
     <tr>
       <td>${stamp(t.entry_ts)}</td>
@@ -1783,7 +1815,9 @@ async function openChallenge(id, journal, firms, progress = []) {
   // separadas, e podem ser religadas quando o par certo for identificado.
   modal.querySelectorAll("[data-unlink]").forEach((b) => {
     armDelete(b, "Unlink?", async () => {
-      await guard(() => save.deleteLink(Number(b.dataset.unlink)), "Unlinked");
+      await guard(async () => {
+        for (const id of b.dataset.unlink.split(",")) await save.deleteLink(Number(id));
+      }, "Unlinked");
       modal.close();
       renderChallenges();
     });

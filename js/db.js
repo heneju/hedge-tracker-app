@@ -5,7 +5,7 @@
 // fica so no coletor, no PC.
 
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
-import { CONFIG } from "./config.js?v=6066697584";
+import { CONFIG } from "./config.js?v=2f7dea0392";
 
 export const supabase = createClient(CONFIG.url, CONFIG.anonKey);
 
