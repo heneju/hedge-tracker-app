@@ -10,33 +10,33 @@
 import {
   load, save, manualPatch, supabase, currentUser, signInWithPassword,
   signInWithEmail, changePassword, signOut,
-} from "./db.js?v=d590c291fd";
+} from "./db.js?v=cd1b62ed3f";
 import {
   money, money0, num, signClass, day, stamp, monthLabel, esc,
   STATUS_LABEL, PHASE_LABEL, statusLabel, statusOptions, phaseLabel, phasesFor,
   magicSourcePart, accountShort, signedCash, CONSISTENCY_SLACK_PCT,
-} from "./util.js?v=d590c291fd";
+} from "./util.js?v=cd1b62ed3f";
 import {
   equityCurve, equityFinal, firmBreakdown, accountProgress,
-} from "./charts.js?v=d590c291fd";
-import { cell, locked, wireEditables } from "./editable.js?v=d590c291fd";
-import { exportChallenges } from "./export.js?v=d590c291fd";
-import { mountPlanPicker } from "./plan-picker.js?v=d590c291fd";
-import { nextLiveLot } from "./next-lot.js?v=d590c291fd";
-import { buildPlan, monthOf, sessionDay, weekOf } from "./plan.js?v=d590c291fd";
-import { grossFromProof, mountProofZone, netAboveNote } from "./proof.js?v=d590c291fd";
-import { filterForFirm } from "./firm-accounts.js?v=d590c291fd";
-import { currentPhase, newerAttempt, planReset } from "./reset-account.js?v=d590c291fd";
+} from "./charts.js?v=cd1b62ed3f";
+import { cell, locked, wireEditables } from "./editable.js?v=cd1b62ed3f";
+import { exportChallenges } from "./export.js?v=cd1b62ed3f";
+import { mountPlanPicker } from "./plan-picker.js?v=cd1b62ed3f";
+import { nextLiveLot } from "./next-lot.js?v=cd1b62ed3f";
+import { buildPlan, monthOf, sessionDay, weekOf } from "./plan.js?v=cd1b62ed3f";
+import { grossFromProof, mountProofZone, netAboveNote } from "./proof.js?v=cd1b62ed3f";
+import { filterForFirm } from "./firm-accounts.js?v=cd1b62ed3f";
+import { currentPhase, newerAttempt, planReset } from "./reset-account.js?v=cd1b62ed3f";
 import {
   ALL, machineNames, keep as keepOfMachine, keepByAccount, keepChallenges, collectorAlerts,
-} from "./machine.js?v=d590c291fd";
+} from "./machine.js?v=cd1b62ed3f";
 import { loader,
   renderTabs, placePill, tabCount, notify, initTabsHover, setIsland, islandSay,
   initProfile, raf, odo, burst, landOn, blob, deltaChip,
-} from "./skin.js?v=d590c291fd";
-import { mountField, fieldEvent, fieldExit, fieldBox, fieldSize } from "./field.js?v=d590c291fd";
-import { firmMark, logoBg, logoInner } from "./logos.js?v=d590c291fd";
-import { startTour } from "./tour.js?v=d590c291fd";
+} from "./skin.js?v=cd1b62ed3f";
+import { mountField, fieldEvent, fieldExit, fieldBox, fieldSize } from "./field.js?v=cd1b62ed3f";
+import { firmMark, logoBg, logoInner } from "./logos.js?v=cd1b62ed3f";
+import { startTour } from "./tour.js?v=cd1b62ed3f";
 
 const view = document.getElementById("view");
 const modal = document.getElementById("modal");
