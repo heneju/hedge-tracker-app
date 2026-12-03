@@ -10,33 +10,33 @@
 import {
   load, save, manualPatch, supabase, currentUser, signInWithPassword,
   signInWithEmail, changePassword, signOut,
-} from "./db.js?v=f59459f375";
+} from "./db.js?v=0cb04e9644";
 import {
   money, money0, num, signClass, day, stamp, monthLabel, esc,
   STATUS_LABEL, PHASE_LABEL, statusLabel, statusOptions, phaseLabel, phasesFor,
   magicSourcePart, accountShort, signedCash, CONSISTENCY_SLACK_PCT,
-} from "./util.js?v=f59459f375";
+} from "./util.js?v=0cb04e9644";
 import {
   equityCurve, equityFinal, firmBreakdown, accountProgress,
-} from "./charts.js?v=f59459f375";
-import { cell, locked, wireEditables } from "./editable.js?v=f59459f375";
-import { exportChallenges } from "./export.js?v=f59459f375";
-import { mountPlanPicker } from "./plan-picker.js?v=f59459f375";
-import { nextLiveLot } from "./next-lot.js?v=f59459f375";
-import { buildPlan, monthOf, sessionDay, weekOf } from "./plan.js?v=f59459f375";
-import { grossFromProof, mountProofZone, netAboveNote } from "./proof.js?v=f59459f375";
-import { filterForFirm } from "./firm-accounts.js?v=f59459f375";
-import { currentPhase, newerAttempt, planReset } from "./reset-account.js?v=f59459f375";
+} from "./charts.js?v=0cb04e9644";
+import { cell, locked, wireEditables } from "./editable.js?v=0cb04e9644";
+import { exportChallenges } from "./export.js?v=0cb04e9644";
+import { mountPlanPicker } from "./plan-picker.js?v=0cb04e9644";
+import { nextLiveLot } from "./next-lot.js?v=0cb04e9644";
+import { buildPlan, monthOf, sessionDay, weekOf } from "./plan.js?v=0cb04e9644";
+import { grossFromProof, mountProofZone, netAboveNote } from "./proof.js?v=0cb04e9644";
+import { filterForFirm } from "./firm-accounts.js?v=0cb04e9644";
+import { currentPhase, newerAttempt, planReset } from "./reset-account.js?v=0cb04e9644";
 import {
   ALL, machineNames, keep as keepOfMachine, keepByAccount, keepChallenges, collectorAlerts,
-} from "./machine.js?v=f59459f375";
+} from "./machine.js?v=0cb04e9644";
 import { loader,
   renderTabs, placePill, tabCount, notify, initTabsHover, setIsland, islandSay,
   initProfile, raf, odo, burst, landOn, blob, deltaChip,
-} from "./skin.js?v=f59459f375";
-import { mountField, fieldEvent, fieldExit, fieldBox, fieldSize } from "./field.js?v=f59459f375";
-import { firmMark, logoBg, logoInner } from "./logos.js?v=f59459f375";
-import { startTour } from "./tour.js?v=f59459f375";
+} from "./skin.js?v=0cb04e9644";
+import { mountField, fieldEvent, fieldExit, fieldBox, fieldSize } from "./field.js?v=0cb04e9644";
+import { firmMark, logoBg, logoInner } from "./logos.js?v=0cb04e9644";
+import { startTour } from "./tour.js?v=0cb04e9644";
 
 const view = document.getElementById("view");
 const modal = document.getElementById("modal");
@@ -1005,7 +1005,7 @@ async function renderChallenges() {
   // máquina é cada challenge, e sem filtro isso não muda nada na tela.
   const [todos, firms, progressoTodo, contas, sessao, semCusto] = await Promise.all([
     load.journal(), load.firms(), load.progress(),
-    state.machine ? load.accounts() : [], load.tradedToday(),
+    load.accounts(), load.tradedToday(),
     load.costPending().catch(() => [])]);
   // Uma linha por pergunta: o mesmo challenge pode dever o custo da avaliacao
   // e o da ativacao da funded.
@@ -1066,6 +1066,99 @@ async function renderChallenges() {
     (!needle || `${c.account_ids || ""} ${c.firm || ""} ${c.comments || ""}`
       .toLocaleLowerCase().includes(needle)));
 
+  // Gasto no ciclo: as pernas da live dos challenges em jogo e a data do
+  // último saque de cada um. Só os vivos -- conta estourada não tem ciclo.
+  const EM_JOGO = ["phase1", "phase2", "passed", "funded"];
+  const vivosIds = rows.filter((c) => EM_JOGO.includes(c.status)).map((c) => c.id);
+  const [pernas, saques] = await Promise.all([
+    load.liveLegsOf(vivosIds).catch(() => []), load.payoutsOf(vivosIds).catch(() => [])]);
+  const ultimoSaque = new Map();
+  for (const s of saques) {
+    if (!ultimoSaque.has(s.challenge_id) || s.occurred_on > ultimoSaque.get(s.challenge_id)) {
+      ultimoSaque.set(s.challenge_id, s.occurred_on);
+    }
+  }
+  const pernasDe = new Map();
+  for (const t of pernas) {
+    const id = t.challenge_phases?.challenge_id;
+    if (!pernasDe.has(id)) pernasDe.set(id, []);
+    pernasDe.get(id).push(t);
+  }
+  const contaPorId = new Map(contas.map((a) => [a.id, a]));
+
+  // Onde a conta está, em palavras e numa linha de pedaços: os dias da
+  // avaliação, depois um pedaço por ciclo da funded (ciclo = até o saque).
+  const ondeEsta = (c) => {
+    const p = accountToBlow(c, progress)
+      || progress.find((x) => x.challenge_id === c.id && x.phase === PHASE_OF_STATUS[c.status]);
+    const conta = p ? contaPorId.get(p.account_id) : null;
+    const fezHoje = operadosHoje.has(c.id);
+    const plano = p?.rec_schedule || [];
+    const feitos = Number(p?.days_traded) || 0;
+    const nEval = Math.max(Number(p?.min_trading_days) || 0, 1);
+    const saquesFeitos = Number(c.payout_entries) || 0;
+    const ciclo = saquesFeitos + 1;
+    const out = { texto: statusLabel(c.status, c.eval_phases), sub: "", evalFeitos: nEval,
+      evalAgora: 0, ciclosFeitos: 0, cicloAgora: 0, espera: false, hoje: null, stop: null };
+    if (c.status === "phase1" || c.status === "phase2") {
+      const total = Math.max(feitos + plano.length, nEval);
+      const agora = Math.min(fezHoje ? feitos : feitos + 1, total);
+      const fase = c.status === "phase2" ? "Phase 2" : "Eval";
+      out.texto = plano.length || !p ? `${fase} · trade ${agora} of ${total}` : `${fase} · target hit`;
+      out.sub = p?.plan_name || "";
+      out.evalFeitos = agora - 1; out.evalAgora = agora; out.nEval = total;
+      out.hoje = fezHoje ? "done today" : (Number(p?.rec_today_target) > 0 ? Number(p.rec_today_target) : null);
+    } else if (c.status === "passed") {
+      out.texto = "Passed · waiting for the funded";
+      out.cicloAgora = 1; out.espera = true;
+    } else if (c.status === "funded") {
+      const est = conta?.rec_stage;
+      const exigidos = Number(c.payout_winning_days) || 0;
+      const dia = Math.min((Number(c.winning_days) || 0) + (fezHoje ? 0 : 1), exigidos || Infinity);
+      const passo = est === "big" ? "big trade" : est === "farm" ? "farm"
+        : est === "payout_ready" ? "payout ready" : "";
+      out.texto = `Cycle ${ciclo}${passo ? ` · ${passo}` : ""}${
+        exigidos && est !== "payout_ready" ? ` · day ${dia} of ${exigidos}` : ""}`;
+      out.sub = saquesFeitos ? `${saquesFeitos} payout${saquesFeitos > 1 ? "s" : ""} so far` : "";
+      if (conta?.rec_payout_net) out.sub += `${out.sub ? " · " : ""}next ${money0(conta.rec_payout_net)}`;
+      out.ciclosFeitos = saquesFeitos; out.cicloAgora = ciclo;
+      out.hoje = est === "payout_ready" ? "request it" : fezHoje ? "done today"
+        : (Number(p?.rec_today_target) > 0 ? Number(p.rec_today_target) : null);
+    }
+    out.nEval = out.nEval || nEval;
+    if (out.hoje != null && typeof out.hoje === "number") {
+      const stop = conta?.rec_stop ?? p?.drawdown_room;
+      out.stop = stop != null ? `stop ${money0(stop)}` : null;
+    }
+    out.pronto = c.status === "funded" && (conta?.rec_stage === "payout_ready" || Number(c.funded_withdrawable) > 0);
+    return out;
+  };
+  const trilho = (o) => {
+    const seg = (st, w) => `<i class="${st}" style="flex-grow:${w}"></i>`;
+    let h = "";
+    // Avaliação já vencida vira um bloco só: o que importa ali são os ciclos.
+    if (!o.evalAgora) h += seg("done", 3);
+    else for (let i = 1; i <= o.nEval; i++) {
+      h += seg(i <= o.evalFeitos ? "done" : i === o.evalAgora ? "now" : "", 1);
+    }
+    const ciclos = Math.max(o.cicloAgora + 1, 3);
+    h += `<b></b>`;
+    for (let k = 1; k <= ciclos; k++) {
+      h += seg(k <= o.ciclosFeitos ? "done" : k === o.cicloAgora ? (o.espera ? "wait" : "now") : "", 2);
+    }
+    return `<span class="trk" aria-hidden="true">${h}</span>`;
+  };
+  // Gasto: custo + hedge (negativos). No ciclo da funded, só o hedge depois
+  // do último saque (ou desde a ativação); na avaliação, ciclo = tudo.
+  const gastoTotal = (c) => (Number(c.cost) || 0) + (Number(c.lost_hedging) || 0);
+  const gastoCiclo = (c) => {
+    if (c.status !== "funded") return gastoTotal(c);
+    const desde = ultimoSaque.get(c.id);
+    return (pernasDe.get(c.id) || [])
+      .filter((t) => t.challenge_phases?.phase === "FUNDED" && (!desde || (t.exit_ts || "").slice(0, 10) > desde))
+      .reduce((a, t) => a + Math.min(Number(t.net_pnl) || 0, 0) + Math.max(Number(t.net_pnl) || 0, 0), 0);
+  };
+
   const totals = ["cost", "funded_payout", "p1_live", "p2_live", "funded_live",
     "lost_hedging", "cash_pnl", "total_pnl", "eval_prop", "funded_prop",
     "funded_pending", "funded_withdrawable", "funded_locked"].reduce((acc, f) => {
@@ -1092,8 +1185,7 @@ async function renderChallenges() {
   // Uma mesa de etapa unica (Tradeify) nunca tera fase 2. Se nenhuma linha em
   // vista usa duas fases, a coluna some em vez de exibir zeros para sempre.
   const showP2 = rows.some((c) => Number(c.eval_phases) === 2);
-  const p2 = (html) => (showP2 ? html : "");
-  const cols = showP2 ? 18 : 17;
+  const cols = 8;
 
   // Resultado da conta da mesa. Em avaliação é só visualização: dinheiro
   // simulado, fora de qualquer soma. Quando a conta vira funded ele passa a
@@ -1147,49 +1239,38 @@ async function renderChallenges() {
 
   // Operada hoje (today-row) leva a barra verde do tracker antigo na celula da
   // conta; o ponto verde das outras tabelas nao cabe aqui.
-  const rowHtml = (c, { failedRow = false, hidden = false } = {}) => `
+  const rowHtml = (c, { failedRow = false, hidden = false } = {}) => {
+    const o = ondeEsta(c);
+    const vivo = EM_JOGO.includes(c.status);
+    const hoje = o.hoje == null ? `<span class="dim">—</span>`
+      : typeof o.hoje === "number" ? `<b class="bright">+${money0(o.hoje)}</b>`
+      : `<span class="${o.hoje === "request it" ? "pos" : "muted"}">${esc(o.hoje)}</span>`;
+    return `
     <tr class="clickable${failedRow ? " failed-row" : ""}${
       operadosHoje.has(c.id) ? " today-row" : ""}${
       c.status === "passed" ? " passed-row" : ""}" data-id="${c.id}"${
       hidden ? " hidden" : ""}>
+      <td title="${esc(c.firm || "")}"><span class="lg s" style="background:${logoBg(c.firm)}">${logoInner(c.firm)}</span></td>
       <td title="${esc(porqueHoje(c))}"><strong class="${c.status === "failed" || c.drawdown_blown
         ? "blown" : "bright"}">${esc(c.account_ids || "—")}</strong></td>
-      ${cell(c.firm_id, { id: c.id, field: "firm_id", type: "select", options: firmOpts,
-                          format: () => firmMark(c.firm || "—") })}
-      ${cell(c.date_open, { id: c.id, field: "date_open", type: "date",
-                            format: () => day(c.date_open) })}
-      ${cell(c.status, { id: c.id, field: "status", type: "select",
-        options: statusOptions(c.eval_phases),
-        // Janela entre o estouro e o ciclo do coletor que marca: mostra os
-        // dois em vez de escolher um. Fora dessa janela os dois concordam.
-        title: c.drawdown_blown && c.status !== "failed"
-          ? "the account hit the drawdown floor, but the status still says otherwise"
-          : "",
-        format: () => `${badge(c.status, statusLabel(c.status, c.eval_phases))}${
-          c.drawdown_blown && c.status !== "failed"
-            ? ` <span class="badge failed">blown</span>` : ""}${
-          consistencyHold(c)
-            ? ` <span class="badge passed" title="${esc(consistencyHold(c))}">consistency</span>` : ""}` })}
-      <td class="num" title="${esc(c.next_live_lot_reason)}">${c.next_live_lot == null ? "—" : num(c.next_live_lot, 2)}</td>
-      ${propCell(c, c.eval_prop)}
-      ${propCell(c, c.funded_prop)}
-      ${roomCell(c)}
-      ${cashCell(c, "cost", c.cost, c.cost_entries)}
-      ${liveCell(c, "import_p1_live", c.p1_live, c.p1_trades)}
-      ${p2(liveCell(c, "import_p2_live", c.p2_live, c.p2_trades))}
-      ${liveCell(c, "import_funded_live", c.funded_live, c.funded_trades)}
-      ${cashCell(c, "payout", c.funded_payout, c.payout_entries)}
-      <td class="num" title="${esc(withdrawableWhy(c))}">${
-        Number(c.funded_pending)
-          ? `${cash(c.funded_withdrawable)}${withdrawableNote(c)}${
-              c.split_pct == null ? " ⚠" : ""}${
-              !c.payout_policy && Number(c.funded_pending) ? " ⚠" : ""}`
-          : `<span class="dim">—</span>`}</td>
-      <td class="num">${cash(c.lost_hedging)}</td>
-      <td class="num" title="${esc(cashWhy(c))}">${cash(c.cash_pnl)}</td>
-      <td class="num"><strong>${cash(c.total_pnl)}</strong></td>
-      <td class="num muted">${c.trade_count || (c.import_source ? "imp." : "0")}</td>
+      <td class="where">${vivo
+        ? `<span class="wt">${esc(o.texto)}${c.drawdown_blown && c.status !== "failed"
+            ? ` <span class="badge failed">blown</span>` : ""}${consistencyHold(c)
+            ? ` <span class="badge passed" title="${esc(consistencyHold(c))}">consistency</span>` : ""}${
+            o.sub ? ` <span class="muted">· ${esc(o.sub)}</span>` : ""}</span>${trilho(o)}`
+        : badge(c.status, statusLabel(c.status, c.eval_phases))}</td>
+      <td class="num">${vivo ? `${hoje}${o.stop ? `<div class="muted sm">${esc(o.stop)}</div>` : ""}` : `<span class="dim">—</span>`}</td>
+      <td class="num mult" title="${esc(c.next_live_lot_reason)}">${c.next_live_lot == null || !vivo
+        ? `<span class="dim">—</span>` : `<b>×${num(c.next_live_lot, 2)}</b>`}</td>
+      <td class="num" title="cycle: the hedge since the last payout (since activation before the first; the whole evaluation before that) · overall: purchase + every live leg">${
+        vivo ? `${cash(gastoCiclo(c))}<div class="muted sm">${money(gastoTotal(c))} overall</div>`
+             : cash(gastoTotal(c))}</td>
+      <td class="num" title="${esc(cashWhy(c))}"><strong>${cash(c.total_pnl)}</strong></td>
+      <td class="num">${c.status === "funded"
+        ? `<button class="btn${o.pronto ? "" : " ghost"}" type="button" data-payout="${c.id}">Log payout</button>`
+        : ""}</td>
     </tr>`;
+  };
 
   // Conta estourada é histórico: não tem mais o que acompanhar, e empurrava
   // as vivas para baixo -- na tela real eram 6 de 11 linhas. Ela sai da frente
@@ -1207,20 +1288,9 @@ async function renderChallenges() {
         title="Blown accounts, folded. They still count in Total.">
       <td colspan="5"><span class="chev" aria-hidden="true">›</span><span
         class="failed-label">${failedRows.length} failed</span></td>
-      <td class="num">${cash(failedSum("eval_prop"))}</td>
-      <td class="num">${cash(failedSum("funded_prop"))}</td>
-      <td class="num"><span class="dim">—</span></td>
-      <td class="num">${cash(failedSum("cost"))}</td>
-      <td class="num">${cash(failedSum("p1_live"))}</td>
-      ${p2(`<td class="num">${cash(failedSum("p2_live"))}</td>`)}
-      <td class="num">${cash(failedSum("funded_live"))}</td>
-      <td class="num">${cash(failedSum("funded_payout"))}</td>
-      <td class="num">${Number(failedSum("funded_withdrawable"))
-        ? cash(failedSum("funded_withdrawable")) : `<span class="dim">—</span>`}</td>
-      <td class="num">${cash(failedSum("lost_hedging"))}</td>
-      <td class="num">${cash(failedSum("cash_pnl"))}</td>
+      <td class="num">${cash(failedSum("cost") + failedSum("lost_hedging"))}</td>
       <td class="num"><strong>${cash(failedSum("total_pnl"))}</strong></td>
-      <td class="num">${failedRows.reduce((a, c) => a + Number(c.trade_count || 0), 0)}</td>
+      <td></td>
     </tr>`;
   const body = liveRows.map((c) => rowHtml(c)).join("") + failedSummary
     + failedRows.map((c) => rowHtml(c, { failedRow: true, hidden: !failedOpen })).join("");
@@ -1277,34 +1347,17 @@ async function renderChallenges() {
       <div class="wrap scroll">
         <table class="dt n">
           <thead><tr>
-            <th>Acct</th><th>Firm</th><th>Opened</th><th>Status</th>
+            <th style="width:44px"></th><th>Acct</th><th>Where it is</th>
+            <th class="num">Today</th>
             <th class="num" title="Copyator multiplier per contract for the next operation: spent / room to blow (0.25 after the first payout). Live lot = this × contracts.">Mult</th>
-            <th class="num">Prop eval</th><th class="num">Prop funded</th>
-            <th class="num" title="how much this account can still lose before it breaches. What was already withdrawn is discounted.">To blow</th>
-            <th class="num">Cost</th><th class="num">Phase 1 live</th>
-            ${p2(`<th class="num">Phase 2 live</th>`)}<th class="num">Funded live</th>
-            <th class="num">Payout</th><th class="num" title="what you can request today. The buffer stays in the account and is not in Total">Withdrawable</th>
-            <th class="num">Hedge</th>
-            <th class="num" title="what this account has already given you: cost, hedge and payouts received">Total PnL</th>
-            <th class="num" title="Total PnL plus the funded profit still at the firm">Total</th><th class="num">Trades</th>
+            <th class="num" title="cycle / overall: purchase and every live leg">Spent</th>
+            <th class="num" title="cost, hedge and payouts received, plus the funded profit still at the firm">Total</th>
+            <th></th>
           </tr></thead>
           <tbody>${body || `<tr><td colspan="${cols}">${empty("no challenges match these filters")}</td></tr>`}</tbody>
           <tfoot><tr style="font-weight:640">
             <td colspan="5">Total</td>
-            <td class="num">${cash(totals.eval_prop)}</td>
-            <td class="num">${cash(totals.funded_prop)}</td>
-            <td class="num">${money0(rows.reduce((a, c) => a + (Number(roomOf(c)) || 0), 0))}</td>
-            <td class="num">${cash(totals.cost)}</td>
-            <td class="num">${cash(totals.p1_live)}</td>
-            ${p2(`<td class="num">${cash(totals.p2_live)}</td>`)}
-            <td class="num">${cash(totals.funded_live)}</td>
-            <td class="num">${cash(totals.funded_payout)}</td>
-            <!-- O buffer fica so na linha da conta. Somado no rodape ele
-                 sugeria um agregado sacavel, e ele nao sai nunca: fica no
-                 saldo enquanto a conta viver e vai junto se ela estourar. -->
-            <td class="num">${cash(totals.funded_withdrawable)}</td>
-            <td class="num">${cash(totals.lost_hedging)}</td>
-            <td class="num">${cash(totals.cash_pnl)}</td>
+            <td class="num">${cash(totals.cost + totals.lost_hedging)}</td>
             <td class="num">${cash(totals.total_pnl)}</td>
             <td></td>
           </tr></tfoot>

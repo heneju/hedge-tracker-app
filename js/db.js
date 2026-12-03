@@ -5,7 +5,7 @@
 // fica so no coletor, no PC.
 
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
-import { CONFIG } from "./config.js?v=f59459f375";
+import { CONFIG } from "./config.js?v=0cb04e9644";
 
 export const supabase = createClient(CONFIG.url, CONFIG.anonKey);
 
@@ -103,6 +103,22 @@ export const load = {
   cashSince: (since) =>
     supabase.from("cash_events").select("challenge_id, kind, amount, occurred_on")
       .gte("occurred_on", since).then(unwrap),
+
+  // Aba Challenges: as pernas da live e os saques dos challenges em jogo, para
+  // o "gasto no ciclo" -- o hedge desde o último saque (ou desde a ativação).
+  liveLegsOf: (challengeIds) =>
+    challengeIds.length === 0
+      ? Promise.resolve([])
+      : supabase.from("trades")
+          .select("net_pnl, exit_ts, accounts!inner(kind), challenge_phases!inner(challenge_id, phase)")
+          .eq("accounts.kind", "live")
+          .in("challenge_phases.challenge_id", challengeIds).then(unwrap),
+
+  payoutsOf: (challengeIds) =>
+    challengeIds.length === 0
+      ? Promise.resolve([])
+      : supabase.from("cash_events").select("challenge_id, occurred_on")
+          .eq("kind", "payout").in("challenge_id", challengeIds).then(unwrap),
 
   liveDaysSince: (since, accountIds) =>
     accountIds.length === 0
