@@ -10,33 +10,33 @@
 import {
   load, save, manualPatch, supabase, currentUser, signInWithPassword,
   signInWithEmail, changePassword, signOut,
-} from "./db.js?v=ab1c3a5f41";
+} from "./db.js?v=d590c291fd";
 import {
   money, money0, num, signClass, day, stamp, monthLabel, esc,
   STATUS_LABEL, PHASE_LABEL, statusLabel, statusOptions, phaseLabel, phasesFor,
   magicSourcePart, accountShort, signedCash, CONSISTENCY_SLACK_PCT,
-} from "./util.js?v=ab1c3a5f41";
+} from "./util.js?v=d590c291fd";
 import {
   equityCurve, equityFinal, firmBreakdown, accountProgress,
-} from "./charts.js?v=ab1c3a5f41";
-import { cell, locked, wireEditables } from "./editable.js?v=ab1c3a5f41";
-import { exportChallenges } from "./export.js?v=ab1c3a5f41";
-import { mountPlanPicker } from "./plan-picker.js?v=ab1c3a5f41";
-import { nextLiveLot } from "./next-lot.js?v=ab1c3a5f41";
-import { buildPlan, monthOf, sessionDay, weekOf } from "./plan.js?v=ab1c3a5f41";
-import { grossFromProof, mountProofZone, netAboveNote } from "./proof.js?v=ab1c3a5f41";
-import { filterForFirm } from "./firm-accounts.js?v=ab1c3a5f41";
-import { currentPhase, newerAttempt, planReset } from "./reset-account.js?v=ab1c3a5f41";
+} from "./charts.js?v=d590c291fd";
+import { cell, locked, wireEditables } from "./editable.js?v=d590c291fd";
+import { exportChallenges } from "./export.js?v=d590c291fd";
+import { mountPlanPicker } from "./plan-picker.js?v=d590c291fd";
+import { nextLiveLot } from "./next-lot.js?v=d590c291fd";
+import { buildPlan, monthOf, sessionDay, weekOf } from "./plan.js?v=d590c291fd";
+import { grossFromProof, mountProofZone, netAboveNote } from "./proof.js?v=d590c291fd";
+import { filterForFirm } from "./firm-accounts.js?v=d590c291fd";
+import { currentPhase, newerAttempt, planReset } from "./reset-account.js?v=d590c291fd";
 import {
   ALL, machineNames, keep as keepOfMachine, keepByAccount, keepChallenges, collectorAlerts,
-} from "./machine.js?v=ab1c3a5f41";
+} from "./machine.js?v=d590c291fd";
 import { loader,
   renderTabs, placePill, tabCount, notify, initTabsHover, setIsland, islandSay,
   initProfile, raf, odo, burst, landOn, blob, deltaChip,
-} from "./skin.js?v=ab1c3a5f41";
-import { mountField, fieldEvent, fieldExit, fieldBox, fieldSize } from "./field.js?v=ab1c3a5f41";
-import { firmMark, logoBg, logoInner } from "./logos.js?v=ab1c3a5f41";
-import { startTour } from "./tour.js?v=ab1c3a5f41";
+} from "./skin.js?v=d590c291fd";
+import { mountField, fieldEvent, fieldExit, fieldBox, fieldSize } from "./field.js?v=d590c291fd";
+import { firmMark, logoBg, logoInner } from "./logos.js?v=d590c291fd";
+import { startTour } from "./tour.js?v=d590c291fd";
 
 const view = document.getElementById("view");
 const modal = document.getElementById("modal");
@@ -1247,8 +1247,7 @@ async function renderChallenges() {
       : `<span class="${o.hoje === "request it" ? "pos" : "muted"}">${esc(o.hoje)}</span>`;
     return `
     <tr class="clickable${failedRow ? " failed-row" : ""}${
-      operadosHoje.has(c.id) ? " today-row" : ""}${
-      c.status === "passed" ? " passed-row" : ""}" data-id="${c.id}"${
+      operadosHoje.has(c.id) ? " today-row" : ""}" data-id="${c.id}"${
       hidden ? " hidden" : ""}>
       <td title="${esc(c.firm || "")}"><span class="lg s" style="background:${logoBg(c.firm)}">${logoInner(c.firm)}</span></td>
       <td title="${esc(porqueHoje(c))}"><strong class="${c.status === "failed" || c.drawdown_blown
@@ -1257,7 +1256,11 @@ async function renderChallenges() {
         ? `<span class="wt">${esc(o.texto)}${c.drawdown_blown && c.status !== "failed"
             ? ` <span class="badge failed">blown</span>` : ""}${consistencyHold(c)
             ? ` <span class="badge passed" title="${esc(consistencyHold(c))}">consistency</span>` : ""}${
-            o.sub ? ` <span class="muted">· ${esc(o.sub)}</span>` : ""}</span>${trilho(o)}`
+            o.sub ? ` <span class="muted">· ${esc(o.sub)}</span>` : ""}</span>${
+          // Aprovada: uma estrela no fim do trilho, no lugar da faixa ambar.
+          c.status === "passed"
+            ? `<span class="trkrow">${trilho(o)}<svg class="star" viewBox="0 0 24 24" role="img" aria-label="passed"><title>Passed</title><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg></span>`
+            : trilho(o)}`
         : badge(c.status, statusLabel(c.status, c.eval_phases))}</td>
       <td class="num">${vivo ? `${hoje}${o.stop ? `<div class="muted sm">${esc(o.stop)}</div>` : ""}` : `<span class="dim">—</span>`}</td>
       <td class="num mult" title="${esc(c.next_live_lot_reason)}">${c.next_live_lot == null || !vivo
