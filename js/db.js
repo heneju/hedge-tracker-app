@@ -5,7 +5,7 @@
 // fica so no coletor, no PC.
 
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
-import { CONFIG } from "./config.js?v=2f7dea0392";
+import { CONFIG } from "./config.js?v=f59459f375";
 
 export const supabase = createClient(CONFIG.url, CONFIG.anonKey);
 
@@ -79,11 +79,18 @@ export const load = {
     supabase.from("operation_settings")
       .select("seed_capital, borrowed_capital, working_cash, theme, avatar_data, tour_seen_at, "
         + "goal_profit, goal_since, goal_payouts_week, evals_per_free_slot, max_committed_pct").maybeSingle()
-      .then(({ data, error }) => {
+      .then(async ({ data, error }) => {
         if (error) throw new Error(error.message);
-        return data ?? { seed_capital: 0, borrowed_capital: 0, working_cash: 0, theme: null,
+        const s = data ?? { seed_capital: 0, borrowed_capital: 0, working_cash: 0, theme: null,
           avatar_data: null, tour_seen_at: null, goal_profit: null, goal_since: null,
           goal_payouts_week: 2, evals_per_free_slot: 3 };
+        // Retiradas pessoais (0101): saem do patrimônio, não do lucro. Sem a
+        // tabela (migration não aplicada) fica zero em vez de derrubar a aba.
+        const r = await supabase.from("owner_draws")
+          .select("occurred_on, amount, note").order("occurred_on");
+        s.draws = r.error ? [] : r.data;
+        s.draws_total = s.draws.reduce((a, d) => a + Number(d.amount || 0), 0);
+        return s;
       }),
 
   // Aba Plan: o que foi marcado a mão ("pedi o saque", "queimei"), o dinheiro
@@ -595,6 +602,9 @@ export const save = {
     if (error) throw new Error(error.message);
     return data ?? [];
   },
+
+  addDraw: (row) =>
+    supabase.from("owner_draws").insert(row).select().single().then(unwrap),
 
   createIssue: (row) =>
     supabase.from("issues").insert(row).select().single().then(unwrap),

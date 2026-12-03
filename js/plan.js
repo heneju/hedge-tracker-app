@@ -219,7 +219,8 @@ export function buildPlan({ journal, progress, accounts, firms, plans, policies,
   // roda, se tudo bater -- é nesse caso que o dinheiro precisa estar lá, antes
   // de os saques voltarem.
   const caixa = (Number(settings.seed_capital) || 0)
-    + journal.reduce((s, c) => s + Number(c.cash_pnl || 0), 0);
+    + journal.reduce((s, c) => s + Number(c.cash_pnl || 0), 0)
+    - (Number(settings.draws_total) || 0);
   const pct = Number(settings.max_committed_pct) || 60;
   const limite = Math.max(caixa, 0) * pct / 100;
   const comprometido = trades.reduce((s, t) => s + (t.costToPayout || 0), 0);

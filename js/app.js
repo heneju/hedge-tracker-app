@@ -10,33 +10,33 @@
 import {
   load, save, manualPatch, supabase, currentUser, signInWithPassword,
   signInWithEmail, changePassword, signOut,
-} from "./db.js?v=2f7dea0392";
+} from "./db.js?v=f59459f375";
 import {
   money, money0, num, signClass, day, stamp, monthLabel, esc,
   STATUS_LABEL, PHASE_LABEL, statusLabel, statusOptions, phaseLabel, phasesFor,
   magicSourcePart, accountShort, signedCash, CONSISTENCY_SLACK_PCT,
-} from "./util.js?v=2f7dea0392";
+} from "./util.js?v=f59459f375";
 import {
   equityCurve, equityFinal, firmBreakdown, accountProgress,
-} from "./charts.js?v=2f7dea0392";
-import { cell, locked, wireEditables } from "./editable.js?v=2f7dea0392";
-import { exportChallenges } from "./export.js?v=2f7dea0392";
-import { mountPlanPicker } from "./plan-picker.js?v=2f7dea0392";
-import { nextLiveLot } from "./next-lot.js?v=2f7dea0392";
-import { buildPlan, monthOf, sessionDay, weekOf } from "./plan.js?v=2f7dea0392";
-import { grossFromProof, mountProofZone, netAboveNote } from "./proof.js?v=2f7dea0392";
-import { filterForFirm } from "./firm-accounts.js?v=2f7dea0392";
-import { currentPhase, newerAttempt, planReset } from "./reset-account.js?v=2f7dea0392";
+} from "./charts.js?v=f59459f375";
+import { cell, locked, wireEditables } from "./editable.js?v=f59459f375";
+import { exportChallenges } from "./export.js?v=f59459f375";
+import { mountPlanPicker } from "./plan-picker.js?v=f59459f375";
+import { nextLiveLot } from "./next-lot.js?v=f59459f375";
+import { buildPlan, monthOf, sessionDay, weekOf } from "./plan.js?v=f59459f375";
+import { grossFromProof, mountProofZone, netAboveNote } from "./proof.js?v=f59459f375";
+import { filterForFirm } from "./firm-accounts.js?v=f59459f375";
+import { currentPhase, newerAttempt, planReset } from "./reset-account.js?v=f59459f375";
 import {
   ALL, machineNames, keep as keepOfMachine, keepByAccount, keepChallenges, collectorAlerts,
-} from "./machine.js?v=2f7dea0392";
+} from "./machine.js?v=f59459f375";
 import { loader,
   renderTabs, placePill, tabCount, notify, initTabsHover, setIsland, islandSay,
   initProfile, raf, odo, burst, landOn, blob, deltaChip,
-} from "./skin.js?v=2f7dea0392";
-import { mountField, fieldEvent, fieldExit, fieldBox, fieldSize } from "./field.js?v=2f7dea0392";
-import { firmMark, logoBg, logoInner } from "./logos.js?v=2f7dea0392";
-import { startTour } from "./tour.js?v=2f7dea0392";
+} from "./skin.js?v=f59459f375";
+import { mountField, fieldEvent, fieldExit, fieldBox, fieldSize } from "./field.js?v=f59459f375";
+import { firmMark, logoBg, logoInner } from "./logos.js?v=f59459f375";
+import { startTour } from "./tour.js?v=f59459f375";
 
 const view = document.getElementById("view");
 const modal = document.getElementById("modal");
@@ -721,11 +721,14 @@ async function renderOverview() {
   const aporte = Number(config.seed_capital) || 0;
   const emprestado = Number(config.borrowed_capital) || 0;
   const giro = Number(config.working_cash) || 0;
-  const patrimonio = aporte + emprestado + cashTotal;
+  // Retiradas (0101): o que ele tirou para a vida dele. Não é resultado: sai
+  // do patrimônio e do "Yours", o lucro fica igual.
+  const tirado = Number(config.draws_total) || 0;
+  const patrimonio = aporte + emprestado + cashTotal - tirado;
   const naCarteira = patrimonio - naCorretora;
   const dele = patrimonio - emprestado;
   const livre = dele - giro;
-  const deleEhLucro = Math.abs(dele - cashTotal) < 0.005;
+  const deleEhLucro = !tirado && Math.abs(dele - cashTotal) < 0.005;
   const span = monthly.length
     ? `${monthLabel(monthly[0].month)} → ${monthLabel(monthly[monthly.length - 1].month)}`
     : "no month closed yet";
@@ -868,11 +871,18 @@ async function renderOverview() {
           ${emprestado ? krow("Borrowed", -emprestado, "", "not yours — leaves when you pay it back") : ""}
           ${deleEhLucro
             ? krow("Yours · all of it profit", dele, "tot", "the capital was all borrowed, so everything left over is profit")
-            : krow("Yours", dele, "tot", "net worth minus the debt") + krow("Your own capital", -aporte, "", "your own money in — not profit") + krow("Profit", cashTotal, "tot", "what the operation produced")}
+            : krow("Yours", dele, "tot", "net worth minus the debt") + (aporte ? krow("Your own capital", -aporte, "", "your own money in — not profit") : "") + krow("Profit", cashTotal, "tot", "what the operation produced")}
+          ${tirado ? krow("Taken out for you", -tirado, "", (config.draws || []).map((d) => `${d.occurred_on}  ${cash(d.amount)}${d.note ? "  " + d.note : ""}`).join(" · ")) : ""}
           ${krow("Working cash", -giro, "", giro ? "stays put to keep the operation running" : "fill it in above — without it everything looks free")}
           ${locked ? krow("Locked at the firm", locked, "", "floor and cushion: holds the drawdown, counts in nothing above") : ""}
         </div>
         <div class="free"><div class="t"><span>Can you spend it</span><b>Free to use</b></div><span class="v n odo" id="freeBig"></span></div>
+        <div class="cfgrow">
+          <label class="cfg">wallets now<input class="inp n" id="set-wallets" type="number" step="0.01" placeholder="${Math.round(naCarteira)}"></label>
+          <label class="cfg">took out<input class="inp n" id="set-draw" type="number" step="0.01" placeholder="0"></label>
+          <button class="btn" id="saveDraw" type="button">Record</button>
+        </div>
+        <div class="dim" id="drawHint">Type what the wallets hold and the gap becomes money taken out, or type the amount you took.</div>
       </section>
 
       <section class="card accounts" id="cAcc" style="--i:3">
@@ -941,6 +951,30 @@ async function renderOverview() {
   });
 
   document.getElementById("goSetup").onclick = () => go("config");
+  // Retirada: ou ele diz quanto tirou, ou diz quanto as carteiras têm e a
+  // diferença contra o "In your wallet" vira a retirada. Grava só no botão.
+  const wallets = document.getElementById("set-wallets");
+  const draw = document.getElementById("set-draw");
+  const hint = document.getElementById("drawHint");
+  wallets.oninput = () => {
+    const v = Number(wallets.value);
+    if (!wallets.value || !Number.isFinite(v)) return;
+    draw.value = (Math.round((naCarteira - v) * 100) / 100).toFixed(2);
+    hint.innerHTML = Number(draw.value) >= 0
+      ? `${cash(Number(draw.value))} left the operation for you.`
+      : `${cash(-Number(draw.value))} more than the tracker expects: money from outside came in.`;
+  };
+  document.getElementById("saveDraw").onclick = async () => {
+    const v = Number(draw.value);
+    if (!draw.value || !Number.isFinite(v) || v === 0) { toast("Type an amount"); return; }
+    try {
+      await save.addDraw({ amount: v, note: wallets.value ? `wallets held ${wallets.value}` : null });
+      toast(`Recorded ${cash(v)} taken out`);
+      renderOverview();
+    } catch (err) {
+      toast(`Error: ${err.message}`);
+    }
+  };
   document.getElementById("accList").onclick = (e) => {
     const row = e.target.closest(".acc"); if (!row || !row.dataset.ch) return;
     openChallenge(Number(row.dataset.ch), journal, firms, progress);
