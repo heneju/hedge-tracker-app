@@ -10,33 +10,33 @@
 import {
   load, save, manualPatch, supabase, currentUser, signInWithPassword,
   signInWithEmail, changePassword, signOut,
-} from "./db.js?v=cd1b62ed3f";
+} from "./db.js?v=1957635992";
 import {
   money, money0, num, signClass, day, stamp, monthLabel, esc,
   STATUS_LABEL, PHASE_LABEL, statusLabel, statusOptions, phaseLabel, phasesFor,
   magicSourcePart, accountShort, signedCash, CONSISTENCY_SLACK_PCT,
-} from "./util.js?v=cd1b62ed3f";
+} from "./util.js?v=1957635992";
 import {
   equityCurve, equityFinal, firmBreakdown, accountProgress,
-} from "./charts.js?v=cd1b62ed3f";
-import { cell, locked, wireEditables } from "./editable.js?v=cd1b62ed3f";
-import { exportChallenges } from "./export.js?v=cd1b62ed3f";
-import { mountPlanPicker } from "./plan-picker.js?v=cd1b62ed3f";
-import { nextLiveLot } from "./next-lot.js?v=cd1b62ed3f";
-import { buildPlan, monthOf, sessionDay, weekOf } from "./plan.js?v=cd1b62ed3f";
-import { grossFromProof, mountProofZone, netAboveNote } from "./proof.js?v=cd1b62ed3f";
-import { filterForFirm } from "./firm-accounts.js?v=cd1b62ed3f";
-import { currentPhase, newerAttempt, planReset } from "./reset-account.js?v=cd1b62ed3f";
+} from "./charts.js?v=1957635992";
+import { cell, locked, wireEditables } from "./editable.js?v=1957635992";
+import { exportChallenges } from "./export.js?v=1957635992";
+import { mountPlanPicker } from "./plan-picker.js?v=1957635992";
+import { nextLiveLot } from "./next-lot.js?v=1957635992";
+import { buildPlan, monthOf, sessionDay, weekOf } from "./plan.js?v=1957635992";
+import { grossFromProof, mountProofZone, netAboveNote } from "./proof.js?v=1957635992";
+import { filterForFirm } from "./firm-accounts.js?v=1957635992";
+import { currentPhase, newerAttempt, planReset } from "./reset-account.js?v=1957635992";
 import {
   ALL, machineNames, keep as keepOfMachine, keepByAccount, keepChallenges, collectorAlerts,
-} from "./machine.js?v=cd1b62ed3f";
+} from "./machine.js?v=1957635992";
 import { loader,
   renderTabs, placePill, tabCount, notify, initTabsHover, setIsland, islandSay,
   initProfile, raf, odo, burst, landOn, blob, deltaChip,
-} from "./skin.js?v=cd1b62ed3f";
-import { mountField, fieldEvent, fieldExit, fieldBox, fieldSize } from "./field.js?v=cd1b62ed3f";
-import { firmMark, logoBg, logoInner } from "./logos.js?v=cd1b62ed3f";
-import { startTour } from "./tour.js?v=cd1b62ed3f";
+} from "./skin.js?v=1957635992";
+import { mountField, fieldEvent, fieldExit, fieldBox, fieldSize } from "./field.js?v=1957635992";
+import { firmMark, logoBg, logoInner } from "./logos.js?v=1957635992";
+import { startTour } from "./tour.js?v=1957635992";
 
 const view = document.getElementById("view");
 const modal = document.getElementById("modal");
@@ -1185,7 +1185,7 @@ async function renderChallenges() {
   // Uma mesa de etapa unica (Tradeify) nunca tera fase 2. Se nenhuma linha em
   // vista usa duas fases, a coluna some em vez de exibir zeros para sempre.
   const showP2 = rows.some((c) => Number(c.eval_phases) === 2);
-  const cols = 8;
+  const cols = 9;
 
   // Resultado da conta da mesa. Em avaliação é só visualização: dinheiro
   // simulado, fora de qualquer soma. Quando a conta vira funded ele passa a
@@ -1265,6 +1265,8 @@ async function renderChallenges() {
       <td class="num">${vivo ? `${hoje}${o.stop ? `<div class="muted sm">${esc(o.stop)}</div>` : ""}` : `<span class="dim">—</span>`}</td>
       <td class="num mult" title="${esc(c.next_live_lot_reason)}">${c.next_live_lot == null || !vivo
         ? `<span class="dim">—</span>` : `<b>×${num(c.next_live_lot, 2)}</b>`}</td>
+      <td class="num" title="how much this account can still lose before it breaches">${
+        vivo && roomOf(c) != null ? `<b>${money0(roomOf(c))}</b>` : `<span class="dim">—</span>`}</td>
       <td class="num" title="cycle: the hedge since the last payout (since activation before the first; the whole evaluation before that) · overall: purchase + every live leg">${
         vivo ? `${cash(gastoCiclo(c))}<div class="muted sm">${money(gastoTotal(c))} overall</div>`
              : cash(gastoTotal(c))}</td>
@@ -1289,7 +1291,7 @@ async function renderChallenges() {
     <tr class="failed-sum" data-failed-toggle tabindex="0" role="button"
         aria-expanded="${failedOpen}"
         title="Blown accounts, folded. They still count in Total.">
-      <td colspan="5"><span class="chev" aria-hidden="true">›</span><span
+      <td colspan="6"><span class="chev" aria-hidden="true">›</span><span
         class="failed-label">${failedRows.length} failed</span></td>
       <td class="num">${cash(failedSum("cost") + failedSum("lost_hedging"))}</td>
       <td class="num"><strong>${cash(failedSum("total_pnl"))}</strong></td>
@@ -1353,13 +1355,14 @@ async function renderChallenges() {
             <th style="width:44px"></th><th>Acct</th><th>Where it is</th>
             <th class="num">Today</th>
             <th class="num" title="Copyator multiplier per contract for the next operation: spent / room to blow (0.25 after the first payout). Live lot = this × contracts.">Mult</th>
+            <th class="num" title="how much this account can still lose before it breaches. What was already withdrawn is discounted.">To blow</th>
             <th class="num" title="cycle / overall: purchase and every live leg">Spent</th>
             <th class="num" title="cost, hedge and payouts received, plus the funded profit still at the firm">Total</th>
             <th></th>
           </tr></thead>
           <tbody>${body || `<tr><td colspan="${cols}">${empty("no challenges match these filters")}</td></tr>`}</tbody>
           <tfoot><tr style="font-weight:640">
-            <td colspan="5">Total</td>
+            <td colspan="6">Total</td>
             <td class="num">${cash(totals.cost + totals.lost_hedging)}</td>
             <td class="num">${cash(totals.total_pnl)}</td>
             <td></td>
