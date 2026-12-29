@@ -8,7 +8,7 @@
 // O modulo so escolhe. O que o plano faz no formulario fica em quem monta o
 // seletor (`onPlan`), porque e o formulario que sabe quais campos existem.
 
-import { esc, money0, num } from "./util.js?v=e46ece52b6";
+import { esc, money0, num } from "./util.js?v=8a5a26a942";
 
 const firmOf = (pl) => pl.prop_firms?.name || "?";
 
